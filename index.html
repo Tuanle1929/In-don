@@ -31,6 +31,10 @@
       padding-bottom: env(safe-area-inset-bottom);
       -webkit-tap-highlight-color: transparent;
     }
+    /* Khắc phục triệt để lỗi html2canvas vẽ chữ và đường gạch ngang bị lệch trục dọc do Tailwind Preflight đặt img { display: block } */
+    img[src^="data:image/gif;base64,R0lGODlhAQAB"] {
+      display: inline !important;
+    }
     /* Chống Safari iOS tự động zoom cận cảnh khi focus ô input có cỡ chữ < 16px */
     @supports (-webkit-touch-callout: none) {
       @media screen and (max-width: 1024px) {
@@ -181,7 +185,7 @@
         />
         <h1 class="font-extrabold text-sm sm:text-lg text-slate-900 tracking-tight flex items-center gap-1.5 truncate">
           <span class="truncate">Tạo Đơn Đặt Hàng Toboko</span>
-          <span class="text-[10px] sm:text-xs bg-slate-100 text-slate-600 border border-slate-200 font-bold px-1.5 sm:px-2 py-0.5 rounded-full shrink-0">v1.5</span>
+          <span class="text-[10px] sm:text-xs bg-slate-100 text-slate-600 border border-slate-200 font-bold px-1.5 sm:px-2 py-0.5 rounded-full shrink-0">v1.6</span>
         </h1>
       </div>
 
@@ -427,10 +431,12 @@
         <div id="rowProductSuggestionsBox" class="fixed z-50 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden hidden max-h-60 overflow-y-auto w-80 sm:w-96">
         </div>
 
-        <!-- Bộ đếm số dòng sản phẩm -->
+        <!-- Bộ đếm số dòng & Tổng số lượng sản phẩm -->
         <div class="flex justify-end items-center pt-1">
           <div class="text-xs text-slate-500 font-medium">
             Số dòng: <span id="itemCountText" class="font-bold text-slate-800">0</span>
+            <span class="mx-1.5 text-slate-300">•</span>
+            Tổng SL: <span id="totalQtyCountText" class="font-bold text-indigo-700">0</span>
           </div>
         </div>
       </div>
@@ -552,6 +558,34 @@
               <input type="radio" name="shipOption" value="cod_ship" onchange="updateShipFeeOption()" class="text-indigo-600 focus:ring-indigo-500" />
               <span class="font-semibold text-slate-700">Khách tự trả ship</span>
             </label>
+          </div>
+
+          <!-- TÙY CHỌN KHÁCH ĐẶT CỌC (MẶC ĐỊNH ẨN Ô NHẬP & ẨN TRÊN PHIẾU, TICK MỚI HIỆN) -->
+          <div class="mt-2.5 pt-2.5 border-t border-dashed border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none font-bold text-slate-700 hover:text-indigo-700 transition">
+              <input 
+                type="checkbox" 
+                id="toggleHasDeposit" 
+                onchange="updateDepositSettings(true)" 
+                class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 transition cursor-pointer"
+              />
+              <span>Khách đã đặt cọc</span>
+            </label>
+
+            <div id="depositInputWrapper" class="hidden flex items-center gap-1.5">
+              <span class="text-slate-600 font-semibold">Tiền cọc:</span>
+              <input 
+                type="text" 
+                id="inputDepositAmount" 
+                value="0" 
+                placeholder="VD: 50k"
+                inputmode="numeric"
+                onfocus="this.select()"
+                oninput="formatCurrencyInput(this); updateDepositSettings(false);" 
+                class="w-28 px-2.5 py-1 bg-white border border-indigo-300 rounded-lg text-right font-bold text-indigo-700 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100" 
+              />
+              <span class="font-semibold text-slate-600">đ</span>
+            </div>
           </div>
         </div>
 
@@ -694,7 +728,7 @@
             <!-- Dòng Tổng giá gốc (Chỉ hiện khi BẬT hiện giá gốc và có giảm giá) -->
             <div id="invOriginalSubtotalRow" class="hidden flex justify-between items-center text-xs text-slate-500">
               <span class="font-medium">Tổng tiền gốc:</span>
-              <span class="font-semibold line-through text-slate-400" id="invOriginalSubtotal">0 đ</span>
+              <span class="font-semibold text-slate-400" id="invOriginalSubtotal">0 đ</span>
             </div>
 
             <!-- Dòng Tổng giảm giá (Chỉ hiện khi BẬT hiện giá gốc và có giảm giá) -->
@@ -704,13 +738,24 @@
             </div>
 
             <div class="flex justify-between items-center text-xs">
-              <span class="text-slate-600 font-semibold" id="invSubtotalLabel">Tổng tiền hàng:</span>
+              <span class="text-slate-600 font-semibold" id="invSubtotalLabel">Tổng tiền hàng (0 SP):</span>
               <span class="font-bold text-slate-800 text-sm" id="invSubtotal">0 đ</span>
             </div>
 
             <div class="flex justify-between items-center text-xs">
-              <span class="text-slate-600 font-semibold">Phí giao hàng (Ship):</span>
+              <span class="text-slate-600 font-semibold">Phí giao hàng :</span>
               <span class="font-semibold text-slate-700 text-xs" id="invShipFee">14.000 đ</span>
+            </div>
+
+            <!-- Dòng Tổng cộng & Đã cọc (Chỉ hiện khi tick chọn Khách đã đặt cọc) -->
+            <div id="invPreDepositTotalRow" class="hidden flex justify-between items-center text-xs pt-1 border-t border-dashed border-slate-200">
+              <span class="text-slate-600 font-semibold">Tổng cộng:</span>
+              <span class="font-bold text-slate-800 text-sm" id="invPreDepositTotal">0 đ</span>
+            </div>
+
+            <div id="invDepositRow" class="hidden flex justify-between items-center text-xs">
+              <span class="text-slate-600 font-semibold">Đã cọc:</span>
+              <span class="font-bold text-slate-800 text-xs" id="invDepositAmount">-0 đ</span>
             </div>
 
             <div class="flex justify-between items-center pt-2 border-t border-slate-200">
@@ -1445,9 +1490,15 @@ const DEFAULT_PRODUCTS = [
         },
         shipType: "amount",
         shipFee: DEFAULT_SHIP_FEE,
+        hasDeposit: false,
+        depositAmount: 0,
         note: ""
       }
     };
+
+    function renderStrikePriceHtml(formattedPrice) {
+      return `<span class="strike-price relative inline-block text-slate-400 leading-none">${formattedPrice}<span class="strike-bar" style="position:absolute;left:0;right:0;top:52%;height:1px;background-color:#94a3b8;pointer-events:none;"></span></span>`;
+    }
 
     function formatMoney(amount) {
       if (isNaN(amount) || amount === null || amount === undefined) return "0 đ";
@@ -1912,6 +1963,8 @@ const DEFAULT_PRODUCTS = [
         },
         shipType: "amount",
         shipFee: DEFAULT_SHIP_FEE,
+        hasDeposit: false,
+        depositAmount: 0,
         note: ""
       };
 
@@ -1923,6 +1976,14 @@ const DEFAULT_PRODUCTS = [
       document.getElementById('inputOrderNote').value = "";
       document.getElementById('inputShipFeeAmount').value = new Intl.NumberFormat('vi-VN').format(DEFAULT_SHIP_FEE);
       document.querySelector('input[name="shipOption"][value="amount"]').checked = true;
+
+      // Reset trạng thái tiền cọc về mặc định (ẩn)
+      const toggleDep = document.getElementById('toggleHasDeposit');
+      if (toggleDep) toggleDep.checked = false;
+      const depWrap = document.getElementById('depositInputWrapper');
+      if (depWrap) depWrap.classList.add('hidden');
+      const depInp = document.getElementById('inputDepositAmount');
+      if (depInp) depInp.value = "0";
 
       // Reset giao diện khuyến mãi về mặc định
       const tierRadio = document.querySelector('input[name="discountMode"][value="tier"]');
@@ -1966,9 +2027,13 @@ const DEFAULT_PRODUCTS = [
     }
 
     function updateValidItemCount() {
-      const validCount = state.currentOrder.items.filter(i => !isRowEmpty(i)).length;
+      const validItems = state.currentOrder.items.filter(i => !isRowEmpty(i));
+      const validCount = validItems.length;
+      const totalQty = validItems.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
       const countEl = document.getElementById('itemCountText');
       if (countEl) countEl.innerText = validCount;
+      const qtyEl = document.getElementById('totalQtyCountText');
+      if (qtyEl) qtyEl.innerText = totalQty;
     }
 
     function autoResizeRowTextarea(el) {
@@ -2824,7 +2889,7 @@ const DEFAULT_PRODUCTS = [
     }
 
     /**
-     * PHÍ VẬN CHUYỂN
+     * PHÍ VẬN CHUYỂN & TIỀN CỌC
      */
     function updateShipFeeOption() {
       const checked = document.querySelector('input[name="shipOption"]:checked').value;
@@ -2833,6 +2898,29 @@ const DEFAULT_PRODUCTS = [
         state.currentOrder.shipFee = parseMoney(document.getElementById('inputShipFeeAmount').value);
       } else {
         state.currentOrder.shipFee = 0;
+      }
+      liveRenderInvoice();
+    }
+
+    function updateDepositSettings(focusIfChecked = false) {
+      const toggle = document.getElementById('toggleHasDeposit');
+      const wrapper = document.getElementById('depositInputWrapper');
+      const input = document.getElementById('inputDepositAmount');
+      const isChecked = toggle ? toggle.checked : false;
+
+      state.currentOrder.hasDeposit = isChecked;
+      if (isChecked) {
+        if (wrapper) wrapper.classList.remove('hidden');
+        state.currentOrder.depositAmount = parseMoney(input ? input.value : 0);
+        if (focusIfChecked && input) {
+          setTimeout(() => {
+            input.focus();
+            input.select();
+          }, 20);
+        }
+      } else {
+        if (wrapper) wrapper.classList.add('hidden');
+        state.currentOrder.depositAmount = 0;
       }
       liveRenderInvoice();
     }
@@ -2881,7 +2969,7 @@ const DEFAULT_PRODUCTS = [
           <td class="py-2.5 px-1 text-center font-black text-slate-900 align-bottom text-xs leading-tight">${qty}</td>
           <td class="py-2.5 px-2 text-right align-bottom">
             ${showOriginal && hasDiscount ? `
-              <div class="text-[10px] text-slate-400 line-through leading-tight mb-0.5">${new Intl.NumberFormat('vi-VN').format(basePrice)} đ</div>
+              <div class="text-[10px] text-slate-400 leading-tight mb-0.5">${renderStrikePriceHtml(new Intl.NumberFormat('vi-VN').format(basePrice) + ' đ')}</div>
               <div class="font-bold text-slate-900 text-xs leading-tight">${new Intl.NumberFormat('vi-VN').format(discountedPrice)} đ</div>
             ` : `
               <div class="font-semibold text-slate-800 text-xs leading-tight">${new Intl.NumberFormat('vi-VN').format(discountedPrice)} đ</div>
@@ -2911,14 +2999,16 @@ const DEFAULT_PRODUCTS = [
       if (showOriginal && totalSavings > 0) {
         if (origRow) origRow.classList.remove('hidden');
         if (savingsRow) savingsRow.classList.remove('hidden');
-        if (origEl) origEl.innerText = formatMoney(totalOriginalSubtotal);
+        if (origEl) origEl.innerHTML = renderStrikePriceHtml(formatMoney(totalOriginalSubtotal));
         if (savingsEl) savingsEl.innerText = `-${formatMoney(totalSavings)}`;
-        if (subtotalLabel) subtotalLabel.innerText = "Tổng tiền hàng:";
       } else {
         if (origRow) origRow.classList.add('hidden');
         if (savingsRow) savingsRow.classList.add('hidden');
-        if (subtotalLabel) subtotalLabel.innerText = "Tổng tiền hàng:";
       }
+      if (subtotalLabel) {
+        subtotalLabel.innerText = `Tổng tiền hàng (${totalQty} SP):`;
+      }
+      updateValidItemCount();
 
       let shipText = "0 đ";
       let actualShipFee = 0;
@@ -2927,26 +3017,47 @@ const DEFAULT_PRODUCTS = [
         shipText = "Miễn phí giao hàng (0 đ)";
         actualShipFee = 0;
       } else if (state.currentOrder.shipType === 'cod_ship') {
-        shipText = "Khách tự thanh toán khi nhận hàng";
+        shipText = "Khách thanh toán tiền ship";
         actualShipFee = 0;
       } else {
         actualShipFee = parseMoney(document.getElementById('inputShipFeeAmount').value);
         shipText = formatMoney(actualShipFee);
       }
 
-      const total = subtotal + actualShipFee;
+      const totalBeforeDeposit = subtotal + actualShipFee;
+      const hasDeposit = Boolean(state.currentOrder.hasDeposit);
+      const depositAmount = hasDeposit ? Math.max(0, parseMoney(state.currentOrder.depositAmount)) : 0;
+      const finalPayable = Math.max(0, totalBeforeDeposit - depositAmount);
+
+      const preDepositRow = document.getElementById('invPreDepositTotalRow');
+      const depositRow = document.getElementById('invDepositRow');
+      const preDepositEl = document.getElementById('invPreDepositTotal');
+      const depositEl = document.getElementById('invDepositAmount');
+
+      if (hasDeposit) {
+        if (preDepositRow) preDepositRow.classList.remove('hidden');
+        if (depositRow) depositRow.classList.remove('hidden');
+        if (preDepositEl) preDepositEl.innerText = formatMoney(totalBeforeDeposit);
+        if (depositEl) depositEl.innerText = depositAmount > 0 ? `-${formatMoney(depositAmount)}` : '0 đ';
+      } else {
+        if (preDepositRow) preDepositRow.classList.add('hidden');
+        if (depositRow) depositRow.classList.add('hidden');
+      }
+
       state.currentOrder.subtotal = subtotal;
       state.currentOrder.originalSubtotal = totalOriginalSubtotal;
       state.currentOrder.discountSavings = totalSavings;
-      state.currentOrder.total = total;
+      state.currentOrder.totalQty = totalQty;
+      state.currentOrder.totalBeforeDeposit = totalBeforeDeposit;
+      state.currentOrder.total = finalPayable;
 
       document.getElementById('invSubtotal').innerText = formatMoney(subtotal);
       document.getElementById('invShipFee').innerText = shipText;
-      document.getElementById('invTotalAmount').innerText = formatMoney(total);
-      document.getElementById('invAmountInWords').innerText = docSoTien(total);
+      document.getElementById('invTotalAmount').innerText = formatMoney(finalPayable);
+      document.getElementById('invAmountInWords').innerText = docSoTien(finalPayable);
 
       const mobileBarTotal = document.getElementById('mobileBarTotal');
-      if (mobileBarTotal) mobileBarTotal.innerText = formatMoney(total);
+      if (mobileBarTotal) mobileBarTotal.innerText = formatMoney(finalPayable);
 
       const noteContainer = document.getElementById('invNoteContainer');
       const noteText = document.getElementById('invNoteText');
@@ -3006,16 +3117,7 @@ const DEFAULT_PRODUCTS = [
           scale: 2,
           useCORS: true,
           backgroundColor: '#ffffff',
-          logging: false,
-          onclone: (clonedDoc) => {
-            const b = clonedDoc.getElementById('invOrderBadge');
-            if (b) {
-              b.style.display = 'inline-block';
-              b.style.paddingTop = '0px';
-              b.style.paddingBottom = '12px';
-              b.style.lineHeight = '1';
-            }
-          }
+          logging: false
         });
 
         // Khôi phục lại tỷ lệ hiển thị trên màn hình điện thoại
@@ -3611,6 +3713,21 @@ const DEFAULT_PRODUCTS = [
       if (amountInp) amountInp.value = new Intl.NumberFormat('vi-VN').format(disc.amountPerItem ?? 3000);
       const toggleOrig = document.getElementById('toggleShowOriginalPrice');
       if (toggleOrig) toggleOrig.checked = disc.showOriginalPrice !== false;
+
+      // Khôi phục trạng thái Tiền cọc của đơn hàng
+      const hasDep = Boolean(state.currentOrder.hasDeposit);
+      const depAmt = parseMoney(state.currentOrder.depositAmount || 0);
+      state.currentOrder.hasDeposit = hasDep;
+      state.currentOrder.depositAmount = depAmt;
+      const toggleDep = document.getElementById('toggleHasDeposit');
+      if (toggleDep) toggleDep.checked = hasDep;
+      const depWrap = document.getElementById('depositInputWrapper');
+      if (depWrap) {
+        if (hasDep) depWrap.classList.remove('hidden');
+        else depWrap.classList.add('hidden');
+      }
+      const depInp = document.getElementById('inputDepositAmount');
+      if (depInp) depInp.value = new Intl.NumberFormat('vi-VN').format(depAmt);
 
       updateTierBadgeIndicator();
       renderOrderItemsTable();
