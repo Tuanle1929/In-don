@@ -738,7 +738,7 @@
             </div>
 
             <div class="flex justify-between items-center text-xs">
-              <span class="text-slate-600 font-semibold" id="invSubtotalLabel">Tổng tiền hàng (0 SP):</span>
+              <span class="text-slate-600 font-semibold" id="invSubtotalLabel">Tổng tiền hàng (0 sản phẩm):</span>
               <span class="font-bold text-slate-800 text-sm" id="invSubtotal">0 đ</span>
             </div>
 
@@ -3006,7 +3006,7 @@ const DEFAULT_PRODUCTS = [
         if (savingsRow) savingsRow.classList.add('hidden');
       }
       if (subtotalLabel) {
-        subtotalLabel.innerText = `Tổng tiền hàng (${totalQty} SP):`;
+        subtotalLabel.innerText = `Tổng tiền hàng (${totalQty} sản phẩm):`;
       }
       updateValidItemCount();
 
